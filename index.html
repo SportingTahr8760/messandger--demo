@@ -1,83 +1,95 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html>
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Messenger 1.0</title>
+<title>Наш мессенджер</title>
+
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#0b0e14;color:white;font-family:Arial;height:100vh}
-header{padding:18px;background:#151a23;font-size:22px;font-weight:bold}
-#chats{padding:10px}
-.chat{padding:15px;background:#191f29;border-radius:12px;margin-bottom:8px;cursor:pointer}
-#messages{height:calc(100vh - 145px);overflow:auto;padding:15px}
-.msg{background:#202733;padding:10px 13px;border-radius:15px;margin:7px 0;max-width:75%;width:max-content}
-.mine{background:#4d78ff;margin-left:auto}
-form{position:fixed;bottom:0;left:0;right:0;padding:10px;background:#151a23;display:flex;gap:8px}
-input{flex:1;padding:13px;border-radius:12px;border:1px solid #303746;background:#202733;color:white}
-button{padding:12px 18px;border:0;border-radius:12px;background:#4d78ff;color:white;font-weight:bold}
+body {
+    margin: 0;
+    font-family: Arial;
+    background: #111;
+    color: white;
+}
+
+header {
+    padding: 15px;
+    background: #222;
+    text-align: center;
+    font-size: 20px;
+}
+
+#messages {
+    height: 70vh;
+    padding: 15px;
+    overflow-y: auto;
+}
+
+.message {
+    background: #2d7cff;
+    padding: 10px 14px;
+    margin: 8px 0;
+    border-radius: 12px;
+    width: fit-content;
+    max-width: 75%;
+}
+
+.bottom {
+    position: fixed;
+    bottom: 0;
+    width: 100%;
+    display: flex;
+    padding: 10px;
+    background: #222;
+    box-sizing: border-box;
+}
+
+input {
+    flex: 1;
+    padding: 12px;
+    border: 0;
+    border-radius: 10px;
+    font-size: 16px;
+}
+
+button {
+    margin-left: 8px;
+    padding: 12px 18px;
+    border: 0;
+    border-radius: 10px;
+    background: #2d7cff;
+    color: white;
+    font-size: 16px;
+}
 </style>
 </head>
+
 <body>
 
-<header>💬 Messenger 1.0</header>
-
-<div id="chats">
-<div class="chat" onclick="openChat('Алекс')">👤 Алекс<br><small>Привет! 👋</small></div>
-<div class="chat" onclick="openChat('Макс')">👤 Макс<br><small>Когда созвонимся?</small></div>
-<div class="chat" onclick="openChat('Команда')">👥 Команда<br><small>Новая версия готова</small></div>
-</div>
+<header>Наш мессенджер</header>
 
 <div id="messages"></div>
 
-<form onsubmit="send(event)">
-<input id="input" placeholder="Написать сообщение...">
-<button>➤</button>
-</form>
+<div class="bottom">
+    <input id="messageInput" placeholder="Напишите сообщение...">
+    <button onclick="sendMessage()">Отправить</button>
+</div>
 
 <script>
-let current="Алекс";
+function sendMessage() {
+    let input = document.getElementById("messageInput");
+    let text = input.value.trim();
 
-function openChat(name){
- current=name;
- document.getElementById("messages").innerHTML=
- `<div class="msg">Привет! Это чат с ${name} 👋</div>`;
+    if (text === "") return;
+
+    let message = document.createElement("div");
+    message.className = "message";
+    message.textContent = text;
+
+    document.getElementById("messages").appendChild(message);
+
+    input.value = "";
 }
-
-function send(e){
- e.preventDefault();
- let input=document.getElementById("input");
- let text=input.value.trim();
- if(!text)return;
-
- let box=document.getElementById("messages");
-
- box.innerHTML+=
- `<div class="msg mine">${escapeHtml(text)}</div>`;
-
- input.value="";
- box.scrollTop=box.scrollHeight;
-
- setTimeout(()=>{
-   box.innerHTML+=
-   `<div class="msg">Получено 👍</div>`;
-   box.scrollTop=box.scrollHeight;
- },500);
-}
-
-function escapeHtml(text){
- return text.replace(/[&<>"']/g,function(c){
-  return {
-   "&":"&amp;",
-   "<":"&lt;",
-   ">":"&gt;",
-   '"':"&quot;",
-   "'":"&#039;"
-  }[c];
- });
-}
-
-openChat("Алекс");
 </script>
 
 </body>
