@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>3D Кубик Рубика Pro</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #1a1a2e;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #fff;
+            touch-action: none;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .stats {
+            display: flex;
+            gap: 25px;
+            font-size: 1.3rem;
+            font-weight: bold;
+            background: rgba(0, 0, 0, 0.45);
+            padding: 10px 25px;
+            border-radius: 12px;
+            margin-bottom: 15px;
+            backdrop-filter: blur(4px);
+        }
+        .controls {
+            display: flex;
+            gap: 12px;
+            pointer-events: auto;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        button {
+            background: #e94560;
+            color: white;
+            border: none;
+            padding: 10px 18px;
+            font-size: 0.95rem;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+        }
+        button:hover { background: #ff5773; }
+        button:active { transform: scale(0.96); }
+        button.secondary { background: #0f3460; }
+        button.secondary:hover { background: #16498a; }
+        #hints {
+            position: absolute;
+            bottom: 15px;
+            width: 100%;
+            text-align: center;
+            font-size: 0.85rem;
+            color: rgba(255, 255, 255, 0.55);
+            pointer-events: none;
+        }
+        #win-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(15, 52, 96, 0.95);
+            padding: 30px 50px;
+            border-radius: 16px;
+            text-align: center;
+            border: 2px solid #4ecca3;
+            display: none;
+            z-index: 20;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+        }
+        #win-message h2 { margin-top: 0; color: #4ecca3; }
+    </style>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com",
+                "three/addons/": "https://unpkg.com"
+            }
+        }
+    </script>
+</head>
+<body>
+
+<div id="ui">
+    <div class="stats">
+        <div>Ходы: <span id="moves">0</span></div>
+        <div>Время: <span id="timer">00:00</span></div>
+    </div>
+    <div class="controls">
+        <button id="btn-scramble">Перемешать</button>
+        <button id="btn-reset" class="secondary">Сброс</button>
+        <button id="btn-sound" class="secondary">Звук: ВКЛ</button>
+    </div>
+</div>
+
+<div id="hints">
+    Свайп по грани — поворот слоя | Тянуть мимо куба — камера | Клавиши: R, L, U, D, F, B (+ Shift для обратного хода)
+</div>
+
+<div id="win-message">
+    <h2>Кубик собран!</h2>
+    <p id="win-stats"></p>
+    <button onclick="document.getElementById('win-message').style.display='none'">Отлично</button>
+</div>
+
+<script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // --- ЗВУКОВОЙ СИНТЕЗАТОР (Web Audio API) ---
+    let soundEnabled = true;
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+
+    function initAudio() {
+        if (!audioCtx) audioCtx = new AudioContext();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playClickSound() {
+        if (!soundEnabled) return;
+        initAudio();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(45, audioCtx.currentTime + 0.06);
+        
+        gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.06);
+        
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.06);
+    }
+
+    function playWinSound() {
+        if (!soundEnabled) return;
+        initAudio();
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+        notes.forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            const startTime = audioCtx.currentTime + idx * 0.12;
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, startTime);
+            
+            gain.gain.setValueAtTime(0.2, startTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.35);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(startTime);
+            osc.stop(startTime + 0.35);
+        });
+    }
+
+    // --- НАСТРОЙКА СЦЕНЫ ---
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(5.5, 4.5, 6.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.enablePan = false;
+    controls.minDistance = 4;
+    controls.maxDistance = 15;
+
+    // --- СОЗДАНИЕ КУБИКА 3x3x3 ---
+    const colors = [
+        0xb71234, // 0: Right (+X) - Красный
+        0xff5800, // 1: Left (-X)  - Оранжевый
+        0xffffff, // 2: Top (+Y)   - Белый
+        0xffd500, // 3: Bottom (-Y)- Желтый
+        0x009b48, // 4: Front (+Z) - Зеленый
+        0x0046ad  // 5: Back (-Z)  - Синий
+    ];
+    const blackMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+
+    // Локальные нормали для каждого из 6 материалов BoxGeometry
+    const localFaceNormals = [
+        new THREE.Vector3(1, 0, 0),
+        new THREE.Vector3(-1, 0, 0),
+        new THREE.Vector3(0, 1, 0),
+        new THREE.Vector3(0, -1, 0),
+        new THREE.Vector3(0, 0, 1),
+        new THREE.Vector3(0, 0, -1)
+    ];
+
+    let cubies = [];
+    const cubeGroup = new THREE.Group();
+    scene.add(cubeGroup);
+
+    const pivot = new THREE.Group();
+    scene.add(pivot);
+
+    function createRubiksCube() {
+        while(cubeGroup.children.length > 0) {
+            cubeGroup.remove(cubeGroup.children[0]);
+        }
+        cubies = [];
+
+        const geom = new THREE.BoxGeometry(0.95, 0.95, 0.95);
+
+        for (let x = -1; x <= 1; x++) {
+            for (let y = -1; y <= 1; y++) {
+                for (let z = -1; z <= 1; z++) {
+                    const materials = [
+                        x === 1  ? new THREE.MeshBasicMaterial({ color: colors[0] }) : blackMat,
+                        x === -1 ? new THREE.MeshBasicMaterial({ color: colors[1] }) : blackMat,
+                        y === 1  ? new THREE.MeshBasicMaterial({ color: colors[2] }) : blackMat,
+                        y === -1 ? new THREE.MeshBasicMaterial({ color: colors[3] }) : blackMat,
+                        z === 1  ? new THREE.MeshBasicMaterial({ color: colors[4] }) : blackMat,
+                        z === -1 ? new THREE.MeshBasicMaterial({ color: colors[5] }) : blackMat,
+                    ];
+
+                    const mesh = new THREE.Mesh(geom, materials);
+                    mesh.position.set(x, y, z);
+                    
+                    cubeGroup.add(mesh);
+                    cubies.push(mesh);
+                }
+            }
+        }
+    }
+
+    createRubiksCube();
+
+    // --- ЛОГИКА ВРАЩЕНИЯ СЛОЕВ ---
+    let isAnimating = false;
+    const moveQueue = [];
+
+    function enqueueMove(axis, layer, angle, duration = 200, isUserMove = true) {
+        moveQueue.push({ axis, layer, angle, duration, isUserMove });
+        processQueue();
+    }
+
+    function processQueue() {
+        if (isAnimating || moveQueue.length === 0) return;
+
+        isAnimating = true;
+        const { axis, layer, angle, duration, isUserMove } = moveQueue.shift();
+
+        const activeCubies = cubies.filter(c => Math.round(c.position[axis]) === layer);
+
+        pivot.rotation.set(0, 0, 0);
+        pivot.updateMatrixWorld();
+
+        activeCubies.forEach(c => pivot.attach(c));
+        playClickSound();
+
+        const startTime = performance.now();
+
+        function animateRotation(now) {
+            const elapsed = now - startTime;
+            const progress = Math.min(elapsed / duration, 1);
+            const ease = 1 - Math.pow(1 - progress, 3);
+
+            pivot.rotation[axis] = angle * ease;
+
+            if (progress < 1) {
+                requestAnimationFrame(animateRotation);
+            } else {
+                pivot.rotation[axis] = angle;
+                pivot.updateMatrixWorld();
+
+                activeCubies.forEach(c => {
+                    cubeGroup.attach(c);
+                    c.position.x = Math.round(c.position.x);
+                    c.position.y = Math.round(c.position.y);
+                    c.position.z = Math.round(c.position.z);
+                });
+
+                isAnimating = false;
+
+                if (isUserMove) {
+                    incrementMoves();
